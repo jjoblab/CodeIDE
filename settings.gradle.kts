@@ -28,15 +28,17 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Bibliothèque d'édition code-editor (prompt compagnon, section 2.2)
-        // et terminal Termux (ADR 0036) : JitPack pour un build autonome
-        // sans jeton — GitHub Packages resterait l'alternative documentée
-        // pour un usage local. FILTRE STRICT (2026-10-17) : JitPack suit
-        // la convention com.github.<user>.<repo> et matche donc AUSSI les
-        // coordonnées des dépôts frères (codeide-tooling/lsp, LayoutLib) —
-        // sans filtre, la résolution binaire partait en timeout sur
-        // jitpack.io (JitPack tente de builder le dépôt à la volée) avant
-        // d'atteindre le registre Packages.
+        // Bibliothèque d'édition code-editor (prompt compagnon, section 2.2),
+        // terminal Termux (ADR 0036) et PIGMA (ADR 0163 — le remplacement
+        // de code-editor sur la branche pigma/remplacement-editeur) :
+        // JitPack pour un build autonome sans jeton — GitHub Packages
+        // resterait l'alternative documentée pour un usage local. FILTRE
+        // STRICT (2026-10-17) : JitPack suit la convention
+        // com.github.<user>.<repo> et matche donc AUSSI les coordonnées
+        // des dépôts frères (codeide-tooling/lsp, LayoutLib) — sans filtre,
+        // la résolution binaire partait en timeout sur jitpack.io (JitPack
+        // tente de builder le dépôt à la volée) avant d'atteindre le
+        // registre Packages.
         maven {
             url = uri("https://jitpack.io")
             content {

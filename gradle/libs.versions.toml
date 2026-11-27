@@ -274,6 +274,11 @@ code-editor = "v4.14.1"
 # Termux terminal-emulator (Apache-2.0) : sessions shell via pty — v0.118.3
 # vérifiée sur JitPack le 2026-09-23 (com.github.termux.termux-app).
 termux = "v0.118.3"
+# Pigma : la bibliothèque d'édition du remplacement (ADR 0163) — v1.0.0
+# publiée sur JitPack le 2026-11-27 (build OK, six modules, sources
+# comprises, licence MIT — vérifiée avant l'ouverture de la branche
+# pigma/remplacement-editeur : com.github.jjoblab.Pigma:editor:1.0.0).
+pigma = "1.0.0"
 androidx-splashscreen = "1.2.0"
 androidx-datastore = "1.2.1"
 material = "1.14.0"
@@ -641,6 +646,10 @@ androidx-material = { group = "com.google.android.material", name = "material", 
 # dans une feature (prompt compagnon, section 3) — embarque cel-core et
 # cel-lsp-api en transitif.
 codeeditor-ui = { group = "com.github.jjoblab.code-editor", name = "cel-ui", version.ref = "code-editor" }
+# Pigma (ADR 0163 — le remplacement de code-editor) : la bibliothèque
+# d'édition de la branche dédiée pigma/remplacement-editeur ; l'artefact
+# editor expose en api le cœur, le moteur, l'annotateur et le client LSP.
+pigma-editor = { group = "com.github.jjoblab.Pigma", name = "editor", version.ref = "pigma" }
 # cel-lsp (mission « LSP Java » étape 4, §10) : intégration des serveurs de
 # langage à l'éditeur (LspProject/LspEditor, transport in-process) — réservé
 # à :lsp:hôte, PAS aux features (cel-ui reste la seule exception feature).

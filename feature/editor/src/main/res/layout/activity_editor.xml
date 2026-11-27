@@ -120,19 +120,17 @@
                     <!-- Éditeur du fichier actif (pleine largeur — l'aperçu
                          XML se superpose en overlay quand activé, plus de
                          split 50/50 qui rendait l'éditeur illisible). -->
-                    <jo.codeeditor.view.EditorView
+                    <!-- LA BASCULE PIGMA (ADR 0163) : l'éditeur
+                         cel-ui cède la place à la vue Pigma — la
+                         recherche/remplacement et les symboles y
+                         vivent en POPUPS DESSINÉES DANS LA VUE (le
+                         widget EditorSearchBar et la barre de
+                         symboles sortent du layout, phase 0 du
+                         remplacement). -->
+                    <jo.pigma.editor.EditorView
                         android:id="@+id/vue_editeur"
                         android:layout_width="match_parent"
                         android:layout_height="match_parent"
-                        android:visibility="gone" />
-
-                    <!-- CE3 (B10) : barre de recherche/remplacement —
-                         GONE par défaut, ouverte par Ctrl+F ou menu.
-                         Se pose entre l'en-tête et l'éditeur. -->
-                    <jo.codeeditor.view.chrome.EditorSearchBar
-                        android:id="@+id/barre_recherche"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
                         android:visibility="gone" />
 
                     <!-- PE6-0 : le bloc colonne_apercu (overlay de la
@@ -325,14 +323,12 @@
                     android:id="@+id/carte_diff_ia"
                     layout="@layout/vue_carte_diff_ia" />
 
-                <jo.codeeditor.view.chrome.SymbolBarView
-                    android:id="@+id/barre_symboles"
-                    android:layout_width="match_parent"
-                    android:layout_height="44dp"
-                    android:background="@drawable/fond_barre_symboles"
-                    android:contentDescription="@string/barre_symboles_cd"
-                    android:visibility="gone"
-                    tools:visibility="gone" />
+                <!-- LA BASCULE PIGMA (ADR 0163) : la barre de
+                     symboles cel-ui sort du layout — la structure du
+                     document vit à la popup Pigma (l'arbre des
+                     symboles, showStructurePopup) ; la migration de
+                     la barre (sa ré-introduction ou son remplacement
+                     définitif) se décide en phase 3 du remplacement. -->
             </LinearLayout>
 
             <!-- ================= Panneau inférieur (étape 16, v0.32.4/0.32.5 ; en-tête unifié v2) =================

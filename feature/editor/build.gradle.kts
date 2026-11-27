@@ -12,12 +12,14 @@ dependencies {
     // d'entrée ouvriront le lecteur aux lots L5b/L5d).
     implementation(project(":feature:sorties"))
 
-    // Bibliothèque d'édition (prompt compagnon, section 2.2) : `cel-ui`
-    // embarque `cel-core` (moteur pur) et `cel-lsp-api` en transitif —
-    // `cel-lsp` (serveurs de langage) reste hors périmètre Phase 1.
-    // Seule dépendance externe autorisée dans une feature, exception
-    // documentée (prompt compagnon, section 3).
-    implementation(libs.codeeditor.ui)
+    // Bibliothèque d'édition — LA BASCULE PIGMA (ADR 0163, branche
+    // pigma/remplacement-editeur) : `code-editor` cède la place à
+    // Pigma v1.0.0 (JitPack). L'artefact `editor` expose en api le
+    // cœur (tampon, annulation), le moteur de coloration, l'annotateur,
+    // le client LSP (lsp4j) et la couche IA par contrat — l'exception
+    // « seule dépendance externe d'une feature » (ADR 0026) demeure
+    // UNE : pigma-editor entre, cel-ui sort (phase 0 du remplacement).
+    implementation(libs.pigma.editor)
 
     // Hôte LSP Java (mission « LSP Java » étape 4 lot h2, §16.2) :
     // SessionLsp + la définition cel-lsp du serveur Java. La feature ne
