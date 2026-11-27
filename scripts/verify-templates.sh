@@ -92,7 +92,7 @@ mkdir -p "$TRAVAIL"
 #    combinaisons codé à la main ici : l'outil lit les template.json.
 # ---------------------------------------------------------------------------
 note "Matrice dérivée (stratégie $STRATEGIE, seuil $SEUIL) …"
-(cd "$RACINE" && JAVA_HOME="$JDK21" ./gradlew -q -Pfreres.sources :tools:generateur:run \
+(cd "$RACINE" && JAVA_HOME="$JDK21" ./gradlew -q :tools:generateur:run \
     "--args=matrice --assets $RACINE/app/src/main/assets --strategie $STRATEGIE --seuil $SEUIL --sortie $TRAVAIL/combos-base.json" \
     2>"$TRAVAIL/matrice-exclusions.jsonl") || {
     echec "matrice : dérivation impossible (voir $TRAVAIL/matrice-exclusions.jsonl)"
@@ -192,11 +192,11 @@ while IFS=$'\t' read -r cid _; do
     fi
     rm -rf "$projet_a_purger"
 done < "$TRAVAIL/matrix.tsv"
-(cd "$RACINE" && JAVA_HOME="$JDK21" ./gradlew -q -Pfreres.sources :tools:generateur:run \
+(cd "$RACINE" && JAVA_HOME="$JDK21" ./gradlew -q :tools:generateur:run \
     "--args=generer --assets $RACINE/app/src/main/assets --sortie $TRAVAIL/modeles --combos $TRAVAIL/combos.json --annee 2026 --auteur CodeIDE --generateur $VERSION_CODEIDE")
 
 note "Déterminisme (deux générations comparées octet pour octet) …"
-(cd "$RACINE" && JAVA_HOME="$JDK21" ./gradlew -q -Pfreres.sources :tools:generateur:run \
+(cd "$RACINE" && JAVA_HOME="$JDK21" ./gradlew -q :tools:generateur:run \
     "--args=determinisme --assets $RACINE/app/src/main/assets --combos $TRAVAIL/combos.json --sortie $TRAVAIL/determinisme --annee 2026 --auteur CodeIDE --generateur $VERSION_CODEIDE") || {
     echec "déterminisme : une divergence octet pour octet a été détectée"
     exit 1

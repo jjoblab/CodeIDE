@@ -1,12 +1,12 @@
 # CodeIDE — intégration continue GitHub Actions.
 #
-# MODE BINAIRE PAR DÉFAUT (arbitrage du 2026-10-18) : la CI NE CLONE PLUS
-# les dépôts frères — les coordonnées com.github.jjoblab.* résolvent les
-# 18 paquets de GitHub Packages (secret CODEIDE_PACKAGES_PAT, jeton de
-# lecture — les paquets publics exigent une auth MÊME). Le chemin
-# composite des sources reste vérifié par le job de GARDE-FOU nocturne
-# (garde-fou-composite) qui clone les frères aux versions épinglées du
-# catalogue et construit avec -Pfreres.sources.
+# MODE BINAIRE, FRÈRES SUR JITPACK (bascule du 2026-11-27 : « code-lsp,
+# LayoutLib… tous les dépôts frères de CodeIDE sont disponibles sur
+# JitPack » — codeide-lsp est archivé) : la CI ne clone AUCUN frère, les
+# coordonnées com.github.jjoblab.* (LayoutLib, codeide-tooling,
+# code-lsp) résolvent de jitpack.io SANS jeton — le registre GitHub
+# Packages et son secret CODEIDE_PACKAGES_PAT sont retirés, le job
+# garde-fou composite disparaît (plus de composite -Pfreres.sources).
 #
 # TROIS JOBS PARALLÈLES (ADR 0130, 2026-10-19 — amende ADR 0037 §2) :
 # le job unique historique tournait SEQUENTIEL (gradle.properties réglé
@@ -44,23 +44,10 @@ on:
       - '**.md'
       - 'docs/**'
   workflow_dispatch:
-  schedule:
-    # Garde-fou composite nocturne (03:00 UTC) : prouver que les SOURCES
-    # des 4 dépôts s'assemblent toujours — le chemin par défaut consomme
-    # les paquets publiés, il ne voit jamais un frère se casser.
-    - cron: '0 3 * * *'
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
-
-env:
-  # Lecture GitHub Packages (settings.gradle.kts — le registre exige
-  # une auth même pour un paquet public) — partagée par les 3 jobs.
-  # Le secret porte un PAT read:packages ; les PR de forks n'y accèdent
-  # pas (résolution binaire impossible — repo mono-propriétaire, non
-  # applicable).
-  CODEIDE_PACKAGES_PAT: ${{ secrets.CODEIDE_PACKAGES_PAT }}
 
 jobs:
   # ADR 0130 job 1/3 — filet anti-push sale : échoue en MINUTES sur un
@@ -68,8 +55,6 @@ jobs:
   statique:
     name: Statique — spotless, detekt, frontières de modules, littéraux UI
     runs-on: ubuntu-latest
-    # Le schedule ne déclenche que le garde-fou composite.
-    if: github.event_name != 'schedule'
     steps:
       - name: Récupérer les sources
         uses: actions/checkout@v4
@@ -111,7 +96,6 @@ jobs:
   tests:
     name: Tests unitaires et couverture (kover)
     runs-on: ubuntu-latest
-    if: github.event_name != 'schedule'
     steps:
       - name: Récupérer les sources
         uses: actions/checkout@v4
@@ -153,16 +137,13 @@ jobs:
   lint-et-assemble:
     name: Lint, assemblage et publication de l'APK
     runs-on: ubuntu-latest
-    if: github.event_name != 'schedule'
     steps:
       - name: Récupérer les sources
         uses: actions/checkout@v4
 
-      # AUCUN clone frère : la CI consomme les paquets publiés (tooling
-      # 1.0.0, lsp 1.0.0, LayoutLib 3.4.7 — versions épinglées dans
-      # gradle/libs.versions.toml, alignées par scripts/bump-frere.sh).
-      # Le chemin SOURCE (composite) est couvert par le job nocturne
-      # garde-fou-composite ci-dessous.
+      # AUCUN clone frère : la CI consomme les paquets JitPack (tooling
+      # v1.2.0, code-lsp v1.15.0, LayoutLib v3.7.1 — versions épinglées
+      # dans gradle/libs.versions.toml, alignées par scripts/bump-frere.sh).
 
       - name: JDK 21 (Temurin)
         uses: actions/setup-java@v4
@@ -236,48 +217,3 @@ jobs:
             **/build/reports/**
           if-no-files-found: ignore
           retention-days: 14
-
-  # ---------------------------------------------------------------------------
-  # GARDE-FOU COMPOSITE (nuit, 03:00 UTC — déclenchable aussi à la main) :
-  # le chemin par défaut consomme les paquets publiés et ne verrait jamais
-  # un frère se casser. Ce job clone les trois frères aux versions ÉPINGLÉES
-  # DU CATALOGUE (gradle/libs.versions.toml — la même source que le binaire)
-  # et prouve que les sources des 4 dépôts s'assemblent toujours ensemble,
-  # via l'opt-in -Pfreres.sources. Chaîne bornée (pas de tests/lint/kover —
-  # c'est les jobs binaire ci-dessus qui les portent) : style, frontières de
-  # modules et compilation complète de l'app, JAR orchestrateur inclus.
-  garde-fou-composite:
-    name: Garde-fou — intégration composite des sources
-    runs-on: ubuntu-latest
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
-    steps:
-      - name: Récupérer les sources
-        uses: actions/checkout@v4
-
-      - name: Récupérer les frères aux versions épinglées du catalogue
-        run: |
-          layoutlib="$(sed -n 's/^layoutlib = "\(.*\)"/\1/p' gradle/libs.versions.toml | head -1)"
-          tooling="$(sed -n 's/^codeide-tooling = "\(.*\)"/\1/p' gradle/libs.versions.toml | head -1)"
-          lsp="$(sed -n 's/^codeide-lsp = "\(.*\)"/\1/p' gradle/libs.versions.toml | head -1)"
-          echo "Épinglage catalogue : LayoutLib v$layoutlib, tooling v$tooling, lsp v$lsp"
-          git clone --depth 1 --branch "v$layoutlib" \
-            https://github.com/jjoblab/LayoutLib.git ../LayoutLib
-          git clone --depth 1 --branch "v$tooling" \
-            https://github.com/jjoblab/codeide-tooling.git ../codeide-tooling
-          git clone --depth 1 --branch "v$lsp" \
-            https://github.com/jjoblab/codeide-lsp.git ../codeide-lsp
-
-      - name: JDK 21 (Temurin)
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: '21'
-
-      - name: Gradle (cache wrapper + dépendances)
-        uses: gradle/actions/setup-gradle@v4
-
-      - name: Accepter les licences du SDK Android
-        run: yes | sdkmanager --licenses >/dev/null || true
-
-      - name: Intégration composite (opt-in -Pfreres.sources)
-        run: ./gradlew -Pfreres.sources spotlessCheck detekt checkModuleDependencies checkUiTokens assembleDebug --stacktrace

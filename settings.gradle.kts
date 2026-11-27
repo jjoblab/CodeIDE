@@ -11,36 +11,17 @@ pluginManagement {
     }
 }
 
-// Dépôts frères en BINAIRE — VOIE PAR DÉFAUT (arbitrage propriétaire du
-// 2026-10-18, « consommation binaire en premier ») : un frère modifié est
-// REPUBLIÉ (publishToMavenLocal pour itérer en ~30 s, puis tag → CI →
-// catalogue via scripts/bump-frere.sh pour stabiliser) ; le composite ne
-// reste qu'un opt-in pour une session de chirurgie croisée multi-dépôts.
-// GitHub Packages exige une authentification MÊME pour un paquet public
-// (vérifié le 2026-10-17 : 401 sans jeton). Les filtres de contenu sont
-// stricts — aucun lookup pour les autres groupes.
-val jetonPackages: String? =
-    providers.gradleProperty("github.packages.pat")
-        .orElse(providers.environmentVariable("CODEIDE_PACKAGES_PAT"))
-        .orNull
-
-// Interrupteur du mode composite (opt-in) : propriété Gradle
-// `freres.sources` ou variable d'environnement CODEIDE_FRERES_SOURCES.
-// Sans lui, les frères sont TOUJOURS consommés en binaire — même quand
-// un checkout traîne sur le disque (défaut « binaire en premier »).
-val modeSources: Boolean =
-    providers.gradleProperty("freres.sources").isPresent ||
-        providers.environmentVariable("CODEIDE_FRERES_SOURCES").isPresent
-
-// Binaire sans jeton possible : des artefacts frères déjà publiés en
-// local (~/.m2 — publishToMavenLocal) suffisent aux trois groupes. Le
-// registre mavenLocal déclaré plus bas ne résout QUE ces groupes —
-// aucun autre artefact local ne masque Central.
-val mavenLocalFreres: Boolean = listOf(
-    "com/github/jjoblab/LayoutLib",
-    "com/github/jjoblab/codeide-tooling",
-    "jo/codeide/lsp/host",
-).any { File(System.getProperty("user.home"), ".m2/repository/$it").isDirectory }
+// Dépôts frères — TOUS SUR JITPACK (bascule du 2026-11-27, décision
+// propriétaire : « code-lsp, LayoutLib… tous les dépôts frères de
+// CodeIDE sont disponibles sur JitPack » — GitHub Packages et le mode
+// composite -Pfreres.sources sont retirés, codeide-lsp est archivé).
+// La voie binaire demeure PAR DÉFAUT : un frère modifié est republié
+// (tag → JitPack → bump du catalogue via scripts/bump-frere.sh).
+// JitPack ne demande AUCUN jeton (paquets publics) et publie les
+// modules de chaque frère sous com.github.jjoblab.<repo>:<module>.
+// Les filtres de contenu restent stricts — aucun lookup pour les
+// autres groupes, et jitpack.io ne tente pas de builder les dépôts
+// des groupes exclus.
 
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
@@ -59,12 +40,18 @@ dependencyResolutionManagement {
         maven {
             url = uri("https://jitpack.io")
             content {
-                // Seuls ces DEUX groupes viennent de JitPack (inventaire du
-                // 2026-10-17 — tout autre com.github.* = registre Packages
-                // des frères). La liste doit être tenue à jour : tout
-                // nouveau groupe JitPack s'ajoute ici.
+                // Seuls ces SIX groupes viennent de JitPack (inventaire du
+                // 2026-10-17, frères ajoutés le 2026-11-27 — la bascule
+                // JitPack des dépôts frères : LayoutLib, codeide-tooling,
+                // code-lsp ; Pigma y rejoint pour la branche du
+                // remplacement de l'éditeur). La liste doit être tenue à
+                // jour : tout nouveau groupe JitPack s'ajoute ici.
                 includeGroup("com.github.jjoblab.code-editor")
                 includeGroup("com.github.termux.termux-app")
+                includeGroup("com.github.jjoblab.LayoutLib")
+                includeGroup("com.github.jjoblab.codeide-tooling")
+                includeGroup("com.github.jjoblab.code-lsp")
+                includeGroup("com.github.jjoblab.Pigma")
             }
         }
         // Tooling Gradle (G2) : org.gradle:gradle-tooling-api ne vit que sur le
@@ -93,60 +80,14 @@ dependencyResolutionManagement {
         }
         // Chemin binaire, vitesse d'itération : mavenLocal EN TÊTE — le
         // publishToMavenLocal d'un frère modifié (même version) y fait
-        // ombre au registre distant et est consommé immédiatement, sans
-        // attendre la CI. FILTRE STRICT : seuls les groupes frères y
-        // résolvent — les trois historiques + le moteur Java réécrit
-        // (bascule §8.5 : publishToMavenLocal de code-lsp pose
-        // jo/codeide/lsp/java, c'est le chemin de test local sans jeton).
+        // ombre à JitPack et est consommé immédiatement, sans attendre
+        // la publication. FILTRE STRICT : seuls les groupes frères y
+        // résolvent — mavenLocal ne masque jamais Central.
         mavenLocal {
             content {
                 includeGroup("com.github.jjoblab.LayoutLib")
                 includeGroup("com.github.jjoblab.codeide-tooling")
-                includeGroup("jo.codeide.lsp.java")
-                includeGroup("jo.codeide.lsp.kotlin")
-                includeGroup("jo.codeide.lsp.xml")
-                includeGroup("jo.codeide.lsp.model")
-                includeGroup("jo.codeide.lsp.index")
-                includeGroup("jo.codeide.lsp.host")
-            }
-        }
-        if (jetonPackages != null) {
-            maven {
-                url = uri("https://maven.pkg.github.com/jjoblab/LayoutLib")
-                content { includeGroup("com.github.jjoblab.LayoutLib") }
-                credentials {
-                    username = "jjoblab"
-                    password = jetonPackages
-                }
-            }
-            maven {
-                url = uri("https://maven.pkg.github.com/jjoblab/codeide-tooling")
-                content { includeGroup("com.github.jjoblab.codeide-tooling") }
-                credentials {
-                    username = "jjoblab"
-                    password = jetonPackages
-                }
-            }
-            // LES LSP DE CODEIDE (décision propriétaire du 13/11/2026 :
-            // « CodeIDE doit maintenant utiliser les lsp de code-lsp » —
-            // l'hôte, les moteurs Java/Kotlin/XML et le socle model/index
-            // vivent dans le dépôt jjoblab/code-lsp ; codeide-lsp est
-            // archivé et rendu privé). Même jeton de lecture, filtre
-            // strict sur les groupes jo.codeide.lsp.*.
-            maven {
-                url = uri("https://maven.pkg.github.com/jjoblab/code-lsp")
-                content {
-                    includeGroup("jo.codeide.lsp.java")
-                    includeGroup("jo.codeide.lsp.kotlin")
-                    includeGroup("jo.codeide.lsp.xml")
-                    includeGroup("jo.codeide.lsp.model")
-                    includeGroup("jo.codeide.lsp.index")
-                    includeGroup("jo.codeide.lsp.host")
-                }
-                credentials {
-                    username = "jjoblab"
-                    password = jetonPackages
-                }
+                includeGroup("com.github.jjoblab.code-lsp")
             }
         }
     }
@@ -156,135 +97,31 @@ dependencyResolutionManagement {
 includeBuild("build-logic")
 
 // LayoutLib (github.com/jjoblab/LayoutLib — projet personnel du
-// propriétaire) : moteur de rendu des previews XML. MODE BINAIRE PAR
-// DÉFAUT (arbitrage du 2026-10-18) : COORDONNÉES
+// propriétaire) : moteur de rendu des previews XML. COORDONNÉES
 // com.github.jjoblab.LayoutLib:* résolues de mavenLocal
-// (publishToMavenLocal du frère) ou de GitHub Packages (publication
-// v3.4.7 — workflow publish.yml du dépôt, jeton de lecture requis).
-// Décision GitHub-only maintenue : AUCUNE publication JitPack. Le
-// COMPOSITE (substitution des coordonnées par les projets du build
-// inclus) ne s'active que sur opt-in `freres.sources` — l'épinglage
-// vaut alors ref git ; en binaire, l'épinglage = version du catalogue.
-// Le dossier est résolu dans cet ordre : propriété Gradle
-// `layoutLib.dir`, variable d'environnement CODEIDE_LAYOUTLIB_DIR,
-// puis défaut `../LayoutLib`.
-val dossierLayoutLib: File =
-    providers.gradleProperty("layoutLib.dir")
-        .orElse(providers.environmentVariable("CODEIDE_LAYOUTLIB_DIR"))
-        .map(rootDir::resolve)
-        .orElse(rootDir.resolve("../LayoutLib"))
-        .get()
-if (modeSources && dossierLayoutLib.resolve("settings.gradle.kts").isFile) {
-    includeBuild(dossierLayoutLib) {
-        dependencySubstitution {
-            substitute(module("com.github.jjoblab.LayoutLib:module-inflater")).using(project(":module-inflater"))
-            substitute(module("com.github.jjoblab.LayoutLib:module-resources")).using(project(":module-resources"))
-            substitute(module("com.github.jjoblab.LayoutLib:module-drawables")).using(project(":module-drawables"))
-            substitute(module("com.github.jjoblab.LayoutLib:module-themes")).using(project(":module-themes"))
-            substitute(module("com.github.jjoblab.LayoutLib:module-attributes")).using(project(":module-attributes"))
-            substitute(module("com.github.jjoblab.LayoutLib:module-layout")).using(project(":module-layout"))
-        }
-    }
-} else if (jetonPackages == null && !mavenLocalFreres) {
-    throw GradleException(
-        "LayoutLib introuvable en binaire : $dossierLayoutLib\n" +
-            "Trois options : (1) un jeton GitHub read:packages (propriété " +
-            "github.packages.pat ou variable CODEIDE_PACKAGES_PAT) pour " +
-            "résoudre les coordonnées com.github.jjoblab.LayoutLib:* " +
-            "depuis GitHub Packages ; (2) publier le frère en local — " +
-            "publishToMavenLocal dans le dépôt LayoutLib — et relancer " +
-            "sans jeton ; (3) -Pfreres.sources (ou CODEIDE_FRERES_SOURCES=1) " +
-            "avec le checkout frère (git clone " +
-            "https://github.com/jjoblab/LayoutLib.git ../LayoutLib, ou " +
-            "propriété layoutLib.dir) — mode composite. " +
-            "docs/PREVIEW.md §P2.",
-    )
-}
+// (publishToMavenLocal du frère) ou de JITPACK (bascule du 2026-11-27 :
+// les dépôts frères vivent sur JitPack, publication v3.7.1 — plus de
+// jeton, plus de registre Packages, plus de composite). L'épinglage
+// vaut la version du catalogue.
 
 // Tooling Gradle (dépôt jjoblab/codeide-tooling — bascule du 2026-10-17,
 // docs/archive/PLAN_SEPARATION_DEPOTS.md §9) : protocol, api, server et testing
 // consommés en COORDONNÉES EXTERNES com.github.jjoblab.codeide-tooling:*
-// (publication Packages v1.0.0, workflow publish.yml) — miroir exact du
-// mécanisme LayoutLib ci-dessus. MODE BINAIRE PAR DÉFAUT (arbitrage du
-// 2026-10-18) : résolution de mavenLocal (publishToMavenLocal du frère)
-// ou de Packages (jeton de lecture requis) ; le COMPOSITE (build inclus,
-// substitution) ne s'active que sur opt-in `freres.sources` —
-// l'épinglage vaut alors ref git, sinon version du catalogue. Dossier :
-// propriété `tooling.dir`, variable CODEIDE_TOOLING_DIR, défaut
-// `../codeide-tooling`.
-val dossierTooling: File =
-    providers.gradleProperty("tooling.dir")
-        .orElse(providers.environmentVariable("CODEIDE_TOOLING_DIR"))
-        .map(rootDir::resolve)
-        .orElse(rootDir.resolve("../codeide-tooling"))
-        .get()
-if (modeSources && dossierTooling.resolve("settings.gradle.kts").isFile) {
-    includeBuild(dossierTooling) {
-        dependencySubstitution {
-            substitute(module("com.github.jjoblab.codeide-tooling:protocol")).using(project(":tooling:protocol"))
-            substitute(module("com.github.jjoblab.codeide-tooling:api")).using(project(":tooling:api"))
-            substitute(module("com.github.jjoblab.codeide-tooling:server")).using(project(":tooling:server"))
-            substitute(module("com.github.jjoblab.codeide-tooling:testing")).using(project(":tooling:testing"))
-        }
-    }
-} else if (jetonPackages == null && !mavenLocalFreres) {
-    throw GradleException(
-        "codeide-tooling introuvable en binaire : $dossierTooling\n" +
-            "Trois options : (1) un jeton GitHub read:packages (propriété " +
-            "github.packages.pat ou variable CODEIDE_PACKAGES_PAT) pour " +
-            "résoudre les coordonnées com.github.jjoblab.codeide-tooling:* " +
-            "depuis GitHub Packages ; (2) publier le frère en local — " +
-            "publishToMavenLocal dans le dépôt codeide-tooling — et " +
-            "relancer sans jeton ; (3) -Pfreres.sources (ou " +
-            "CODEIDE_FRERES_SOURCES=1) avec le checkout frère (git clone " +
-            "https://github.com/jjoblab/codeide-tooling.git " +
-            "../codeide-tooling, ou propriété tooling.dir) — mode " +
-            "composite.",
-    )
-}
+// — miroir exact du mécanisme LayoutLib ci-dessus : mavenLocal
+// (publishToMavenLocal du frère) ou JITPACK (bascule du 2026-11-27,
+// publication v1.2.0 — plus de jeton, plus de registre Packages, plus de
+// composite). L'épinglage vaut la version du catalogue.
 
 // Dépôt jjoblab/code-lsp — LES LSP DE CODEIDE (décision propriétaire du
 // 13/11/2026 : migration de l'hôte :host et du moteur :xml depuis
 // codeide-lsp, archivé et rendu privé après cette bascule). Les moteurs
 // Java/Kotlin (bascules §8.5 / ADR 0136) et le socle model/index sont
 // déjà publiés par CE dépôt — l'hôte les consomme par ses coordonnées,
-// miroir de l'ancien POM.
-// MODE BINAIRE PAR DÉFAUT : mavenLocal (publishToMavenLocal du frère) ou
-// Packages (jeton de lecture requis) ; COMPOSITE sur opt-in
-// `freres.sources` uniquement — substitue les coordonnées vers les
-// projets du build inclus. Dossier : propriété Gradle `lsp.dir`,
-// variable CODEIDE_LSP_DIR, puis défaut `../code-lsp`.
-val dossierLsp: File =
-    providers.gradleProperty("lsp.dir")
-        .orElse(providers.environmentVariable("CODEIDE_LSP_DIR"))
-        .map(rootDir::resolve)
-        .orElse(rootDir.resolve("../code-lsp"))
-        .get()
-if (modeSources && dossierLsp.resolve("settings.gradle.kts").isFile) {
-    includeBuild(dossierLsp) {
-        dependencySubstitution {
-            substitute(module("jo.codeide.lsp.java:jo-codeide-lsp-java")).using(project(":java"))
-            substitute(module("jo.codeide.lsp.kotlin:jo-codeide-lsp-kotlin")).using(project(":kotlin"))
-            substitute(module("jo.codeide.lsp.xml:jo-codeide-lsp-xml")).using(project(":xml"))
-            substitute(module("jo.codeide.lsp.model:jo-codeide-lsp-model")).using(project(":model"))
-            substitute(module("jo.codeide.lsp.index:jo-codeide-lsp-index")).using(project(":index"))
-            substitute(module("jo.codeide.lsp.host:jo-codeide-lsp-host")).using(project(":host"))
-        }
-    }
-} else if (jetonPackages == null && !mavenLocalFreres) {
-    throw GradleException(
-        "code-lsp introuvable en binaire : $dossierLsp\n" +
-            "Trois options : (1) un jeton GitHub read:packages (propriété " +
-            "github.packages.pat ou variable CODEIDE_PACKAGES_PAT) pour " +
-            "résoudre les coordonnées jo.codeide.lsp.* depuis GitHub " +
-            "Packages ; (2) publier le frère en local — " +
-            "publishToMavenLocal dans le dépôt code-lsp — et relancer " +
-            "sans jeton ; (3) -Pfreres.sources (ou CODEIDE_FRERES_SOURCES=1) " +
-            "avec le checkout frère (git clone " +
-            "https://github.com/jjoblab/code-lsp.git ../code-lsp, ou " +
-            "propriété lsp.dir) — mode composite.",
-    )
-}
+// miroir de l'ancien POM. Les coordonnées jo.codeide.lsp.* sont
+// remplacées par com.github.jjoblab.code-lsp:* (bascule JitPack du
+// 2026-11-27, publication v1.15.0 — plus de jeton, plus de registre
+// Packages, plus de composite) ; l'épinglage vaut la version du
+// catalogue.
 
 rootProject.name = "CodeIDE"
 
